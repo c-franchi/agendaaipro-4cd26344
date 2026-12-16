@@ -2,6 +2,7 @@ import Project from "./pages/Project";
 import RouteScroll from "./components/RouteScroll";
 import MyOrders from "./pages/MyOrders";
 import PasswordRecoveryGate from "./components/auth/PasswordRecoveryGate";
+import AffiliateOAuthReturn from "./components/auth/AffiliateOAuthReturn";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -32,7 +33,7 @@ const App = () => (
         <RouteScroll />
         <PasswordRecoveryGate>
         <Routes>
-          <Route path="/" element={<Index />} />
+          <Route path="/" element={<AffiliateOAuthReturn><Index /></AffiliateOAuthReturn>} />
           <Route path="/faq" element={<FAQ />} />
           <Route path="/auth" element={<Auth />} />
           <Route path="/admin" element={<Admin />} />
