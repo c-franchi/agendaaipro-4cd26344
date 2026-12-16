@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
+import { AFFILIATE_PATH, AFFILIATE_LOGIN_PATH, clearAffiliateOAuth, rememberAffiliateOAuth } from "@/lib/affiliate-oauth-return";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,7 +21,7 @@ const Auth = () => {
   
   // Check for pending checkout data
   const pendingCheckout = localStorage.getItem("pending_checkout");
-  const isAffiliateFlow = redirectTo === "/afiliado";
+  const isAffiliateFlow = redirectTo === AFFILIATE_PATH;
   const isCheckoutFlow = !isAffiliateFlow && (redirectTo === "checkout" || !!pendingCheckout);
 
   // Start with signup form when coming from checkout flow
@@ -53,7 +54,8 @@ const Auth = () => {
 
   const handleSuccessfulAuth = async () => {
     if (isAffiliateFlow) {
-      navigate("/afiliado", { replace: true });
+      try { clearAffiliateOAuth(window.sessionStorage); } catch { /* storage unavailable */ }
+      navigate(AFFILIATE_PATH, { replace: true });
     } else if (isCheckoutFlow && pendingCheckout) {
       // Parse pending checkout data and open checkout modal
       try {
@@ -141,10 +143,19 @@ const Auth = () => {
         localStorage.setItem("auto_open_checkout", pendingCheckout);
         localStorage.removeItem("pending_checkout");
       }
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: isAffiliateFlow ? `${window.location.origin}/auth?redirect=/afiliado` : window.location.origin,
-      });
+      let redirectUri = window.location.origin;
+      try {
+        if (isAffiliateFlow) rememberAffiliateOAuth(window.sessionStorage);
+        else clearAffiliateOAuth(window.sessionStorage);
+      } catch {
+        // Keep the existing callback when storage is unavailable.
+        if (isAffiliateFlow) redirectUri += AFFILIATE_LOGIN_PATH;
+      }
+      const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: redirectUri });
       if (result.error) {
+        if (isAffiliateFlow) {
+          try { clearAffiliateOAuth(window.sessionStorage); } catch { /* storage unavailable */ }
+        }
         toast.error("Não foi possível entrar com o Google. Tente novamente.");
         setLoading(false);
         return;
@@ -155,6 +166,9 @@ const Auth = () => {
       }
       // Session already set; onAuthStateChange handles the navigation.
     } catch {
+      if (isAffiliateFlow) {
+        try { clearAffiliateOAuth(window.sessionStorage); } catch { /* storage unavailable */ }
+      }
       toast.error("Erro ao entrar com o Google");
       setLoading(false);
     }
