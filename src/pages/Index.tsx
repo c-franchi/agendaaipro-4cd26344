@@ -34,11 +34,11 @@ const Index = () => {
         <FeaturesSection />
         <DifferentialsSection />
         <PricingSection />
+        <AffiliateTeaser />
         <ResponsibilitiesSection />
         <FAQSection />
         <CTASection />
         <ContactSection />
-        <AffiliateTeaser />
       </main>
       <Footer />
       <BackToTop />

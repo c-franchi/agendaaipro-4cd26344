@@ -1,3 +1,4 @@
+import AffiliateTeaser from "@/components/landing/AffiliateTeaser";
 import {commerce,type BusinessOrder} from "@/lib/commerce-api";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
@@ -192,6 +193,7 @@ const MyProfile = () => {
           </div>
 
           <Button asChild className="w-full"><Link to="/meus-pedidos">Meus pedidos e plataformas</Link></Button>
+          <AffiliateTeaser placement="account" />
           {/* Expiration Warning */}
           {subscription && (
             <SubscriptionExpirationWarning
