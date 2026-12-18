@@ -16,6 +16,8 @@ export type Database = {
     Tables: {
       affiliate_commissions: {
         Row: {
+          v2_release_after: string | null
+          v2_reviewed_at: string | null
           affiliate_id: string
           base_cents: number
           commission_cents: number
@@ -76,6 +78,7 @@ export type Database = {
       }
       affiliates: {
         Row: {
+          v2_user_id: string | null
           active: boolean
           code: string
           created_at: string
@@ -1341,6 +1344,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      affiliate_offer_v2: { Args: Record<PropertyKey, never>; Returns: Json }
+      affiliate_join_v2: { Args: { p_name: string; p_version: string; p_hash: string; p_accept: boolean }; Returns: string }
+      affiliate_review_v2: { Args: { p_commission: string; p_allowed: boolean; p_protocol: string; p_affiliate_ref: string; p_buyer_ref: string }; Returns: undefined }
+      affiliate_review_reference_v2: { Args: { p_commission: string }; Returns: Json }
       affiliate_attach: {
         Args: { p_code: string; p_order: string }
         Returns: boolean

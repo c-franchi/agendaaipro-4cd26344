@@ -4,7 +4,12 @@ import { Button } from "@/components/ui/button";
 import Header from "@/components/landing/Header";
 import Footer from "@/components/landing/Footer";
 
-const AffiliateTerms = () => (
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { AffiliateProgramContract } from "@/components/landing/AffiliateProgramContract";
+import { AFFILIATE_VERSION, AFFILIATE_HASH } from "@/lib/affiliate-program-v2";
+
+const LegacyTerms = () => (
   <div className="min-h-screen bg-background text-foreground">
     <Header />
     <main className="container py-20">
@@ -94,4 +99,23 @@ const AffiliateTerms = () => (
   </div>
 );
 
-export default AffiliateTerms;
+export default function AffiliateTerms() {
+  const [v2, setV2] = useState<boolean|null>(null);
+  useEffect(() => {
+    let mounted = true;
+    void supabase.rpc("affiliate_offer_v2").then(({ data, error }) => {
+      const offer = data as { enabled?: boolean; hash?: string; version?: string } | null;
+      if (mounted) setV2(!error && offer?.enabled === true && offer.version === AFFILIATE_VERSION && offer.hash === AFFILIATE_HASH);
+    });
+    return () => { mounted = false; };
+  }, []);
+  if (v2 === null) return <p role="status" className="container py-20">Carregando termos…</p>;
+  if (!v2) return <LegacyTerms />;
+  return <div className="min-h-screen bg-background text-foreground"><Header />
+    <main className="container mx-auto max-w-3xl space-y-7 py-20"><AffiliateProgramContract />
+      <Button asChild><Link to="/afiliado">Ir para a área de afiliados</Link></Button>
+      <details><summary className="cursor-pointer">Ver as condições do programa anterior</summary>
+        <p className="py-3">Os vínculos antigos mantêm as condições originais: 15% da implementação e 5% da mensalidade conforme cadastro anterior.</p>
+      </details>
+    </main><Footer /></div>;
+}

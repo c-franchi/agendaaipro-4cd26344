@@ -69,7 +69,13 @@ serve(async req=>{
    if(savedCustomer&&savedPaymentMethod&&order.payment_status==='pending')await stripe.customers.update(savedCustomer,{invoice_settings:{default_payment_method:savedPaymentMethod}});
    const {error:recordError}=await db.rpc('commerce_record_payment',{p_order:orderId,p_event:event.id,p_kind:kind,p_session:session.id,p_amount:cardSetup?0:session.amount_total,p_currency:cardSetup?'brl':session.currency,p_live:session.livemode,p_customer:id(session.customer),p_intent:id(session.payment_intent),p_subscription:id(session.subscription)});
    if(recordError)throw recordError;
-   if(kind==='setup'){const {error:affError}=await db.rpc('affiliate_record_commission',{p_order:orderId,p_event:event.id,p_kind:'setup',p_amount:session.amount_total??0});if(affError)throw affError;}
+   if(kind==='setup'){
+    const args={p_order:orderId,p_event:event.id,p_kind:'setup',p_amount:session.amount_total??0};
+    const {error:affError}=Deno.env.get('AFFILIATE_V2_ENABLED')==='true'
+      ? await db.rpc('affiliate_record_v2',{...args,p_reference:id(session.payment_intent)})
+      : await db.rpc('affiliate_record_commission',args);
+    if(affError)throw affError;
+   }
    await notifyOrder(db,orderId).catch(()=>console.error('order_email_queued',orderId));
   }else if(event.type==='checkout.session.expired'){
    const session=event.data.object as Stripe.Checkout.Session;
@@ -87,7 +93,18 @@ serve(async req=>{
    const subscriptionId=event.type.startsWith('customer.subscription')?object.id:id(object.parent?.subscription_details?.subscription||object.subscription);
    if(subscriptionId){
     const {data:order,error}=await db.from('business_orders').select('id').eq('stripe_subscription_id',subscriptionId).maybeSingle();if(error)throw error;
-    if(order){const current=await stripe.subscriptions.retrieve(subscriptionId);const {error:updateError}=await db.from('business_orders').update({subscription_status:current.status,billing_event_created:event.created,updated_at:new Date().toISOString()}).eq('id',order.id).lte('billing_event_created',event.created);if(updateError)throw updateError;if(event.type==='invoice.paid'){const {error:affError}=await db.rpc('affiliate_record_commission',{p_order:order.id,p_event:event.id,p_kind:'monthly',p_amount:Number((object as {amount_paid?:number}).amount_paid??0)});if(affError)throw affError;}await notifyOrder(db,order.id).catch(()=>console.error('order_email_queued',order.id));}
+    if(order){const current=await stripe.subscriptions.retrieve(subscriptionId);const {error:updateError}=await db.from('business_orders').update({subscription_status:current.status,billing_event_created:event.created,updated_at:new Date().toISOString()}).eq('id',order.id).lte('billing_event_created',event.created);if(updateError)throw updateError;if(event.type==='invoice.paid'){
+      const invoice=event.data.object as Stripe.Invoice;
+      const args={p_order:order.id,p_event:event.id,p_kind:'monthly',p_amount:Number(invoice.amount_paid??0)};
+      // An invoice.paid may reflect an out-of-band payment or credits.
+      // V2 stores only a candidate; operator must verify actual net cash and payer before release.
+      const eligible=invoice.currency==='brl' && invoice.status==='paid' && ['subscription_cycle','subscription_create'].includes(invoice.billing_reason??'')
+        && current.status==='active' && id(invoice.customer)===id(current.customer);
+      const {error:affError}=Deno.env.get('AFFILIATE_V2_ENABLED')==='true'
+       ? await db.rpc('affiliate_record_v2',{...args,p_reference:eligible?invoice.id:null})
+       : await db.rpc('affiliate_record_commission',args);
+      if(affError)throw affError;
+    }await notifyOrder(db,order.id).catch(()=>console.error('order_email_queued',order.id));}
    }
   }
   return Response.json({received:true});
