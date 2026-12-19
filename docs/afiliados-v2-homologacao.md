@@ -11,3 +11,10 @@ Antes de liberar:
 - Se precisar interromper: desative `accepting` para novas adesões, mantenha fluxo de comissões anteriores e preserve aceites/auditoria. O rollback é propositalmente destrutivo apenas em ambiente vazio; recusa se houver adesão ou novo registro. Migração pendente não foi aplicada.
 
 Teste SQL local: instale `@electric-sql/pglite` no ambiente de teste e use `node tests/sql/affiliate-v2-test.mjs`; também aceita `PGLITE_MODULE` com caminho para módulo existente. O script monta um banco temporário em memória, verifica migração/rollback sem tráfego externo e usa apenas dados fictícios.
+
+### Conferir a cópia do contrato antes de abrir inscrições
+
+- Em **Área do afiliado → Meu contrato**, a nova adesão mostra o documento da versão vinculada ao aceite e sua data/hora (UTC). Publique novas condições com **outro identificador de versão**: não altere o documento de uma versão existente.
+- Com novas inscrições pausadas, o contrato de quem já aceitou continua disponível; a página pública informa a pausa. Erro na consulta não oferece os termos anteriores como substituto.
+- Uma conta do programa anterior vê os termos anteriores, sem registro inventado de aceite; conta sem adesão ou acesso anônimo não recebe dados de outra pessoa.
+- Na homologação, valide com dois perfis fictícios (anterior e nova adesão) e uma terceira conta sem vínculo. Alterne pausa/abertura, recarregue, troque de conta na mesma aba e simule falha na consulta.

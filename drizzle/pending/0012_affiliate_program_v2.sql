@@ -45,6 +45,32 @@ $$;
 REVOKE ALL ON FUNCTION public.affiliate_offer_v2() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.affiliate_offer_v2() TO anon, authenticated;
 
+CREATE FUNCTION public.affiliate_protect_offer_document_v2() RETURNS trigger
+ LANGUAGE plpgsql SET search_path='' AS $$
+BEGIN
+ IF (NEW.version,NEW.digest,NEW.document) IS DISTINCT FROM (OLD.version,OLD.digest,OLD.document)
+ THEN RAISE EXCEPTION 'Cadastre outra versão para alterar o documento.'; END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.affiliate_protect_offer_document_v2() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER affiliate_offer_document_immutable BEFORE UPDATE ON public.affiliate_offer_docs_v2
+ FOR EACH ROW EXECUTE FUNCTION public.affiliate_protect_offer_document_v2();
+
+CREATE FUNCTION public.affiliate_my_contract_v2() RETURNS jsonb
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+ SELECT coalesce((
+  SELECT jsonb_build_object('kind','accepted','version',a.version,'acceptedAt',a.accepted_at,'document',d.document::jsonb)
+  FROM public.affiliate_acceptance_v2 a
+  JOIN public.affiliate_offer_docs_v2 d ON d.version=a.version AND d.digest=a.digest
+  WHERE a.user_id=(SELECT auth.uid())
+ ),CASE WHEN EXISTS(
+  SELECT 1 FROM auth.users u JOIN public.affiliates f ON lower(f.email)=lower(u.email) AND f.v2_user_id IS NULL
+  WHERE u.id=(SELECT auth.uid()) AND u.email_confirmed_at IS NOT NULL
+ ) THEN '{"kind":"legacy"}'::jsonb ELSE '{"kind":"missing"}'::jsonb END)
+$$;
+REVOKE ALL ON FUNCTION public.affiliate_my_contract_v2() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.affiliate_my_contract_v2() TO authenticated;
+
 CREATE FUNCTION public.affiliate_join_v2(p_name text,p_version text,p_hash text,p_accept boolean) RETURNS uuid
  LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE u uuid:=auth.uid(); mail text; norm text; candidate uuid;

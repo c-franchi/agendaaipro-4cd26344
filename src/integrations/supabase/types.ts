@@ -1344,6 +1344,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      affiliate_my_contract_v2: { Args: Record<PropertyKey, never>; Returns: Json }
       affiliate_offer_v2: { Args: Record<PropertyKey, never>; Returns: Json }
       affiliate_join_v2: { Args: { p_name: string; p_version: string; p_hash: string; p_accept: boolean }; Returns: string }
       affiliate_review_v2: { Args: { p_commission: string; p_allowed: boolean; p_protocol: string; p_affiliate_ref: string; p_buyer_ref: string }; Returns: undefined }
