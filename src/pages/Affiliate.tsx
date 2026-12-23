@@ -21,7 +21,6 @@ export default function Affiliate() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
-  const [configured, setConfigured] = useState(false);
   const [offer, setOffer] = useState(false);
   const [signed, setSigned] = useState(false);
   const [name, setName] = useState("");
@@ -69,7 +68,6 @@ export default function Affiliate() {
       if (canceled || seq!==request) return;
       const config = program.data as { version?: string; hash?: string; enabled?: boolean } | null;
       const usingV2 = !program.error && config?.version === AFFILIATE_VERSION;
-      setConfigured(usingV2);
       setOffer(usingV2 && config?.enabled === true && config.hash === AFFILIATE_HASH);
       activeUid.current = user?.id ?? null;
       setSigned(Boolean(user?.email));
@@ -127,9 +125,8 @@ export default function Affiliate() {
                 <Button type="submit" disabled={!accepted || name.trim().length < 2 || joining}>{joining ? "Registrando aceite…" : "Aceitar contrato e liberar meu link"}</Button>
               </form>}
           </CardContent></Card> : <Card><CardContent className="pt-6 space-y-3">
-            {!signed ? <><p>Entre para ver seu link e suas comissões ou consulte as condições no link acima.</p><Button asChild><Link to="/auth?redirect=/afiliado">Entrar na área do afiliado</Link></Button></> :
-            <><p>{configured ? "A adesão automática ainda não está aberta." : "Seu e-mail ainda não está cadastrado como afiliado."}</p>
-            <Button asChild><a href="https://wa.me/5516997813038?text=Quero%20ser%20afiliado%20AgendaA%C3%8D%20Pro" target="_blank" rel="noopener noreferrer">Quero ser afiliado</a></Button></>}
+            <p role="status">Inscrições pausadas. Quem já é afiliado pode entrar normalmente e consultar o link, as comissões e o contrato.</p>
+            {!signed && <Button asChild><Link to="/auth?redirect=/afiliado">Entrar na área do afiliado</Link></Button>}
           </CardContent></Card>
         ) : (<>
           <Card><CardContent className="pt-6 space-y-3">
