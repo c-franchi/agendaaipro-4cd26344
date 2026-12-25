@@ -1,5 +1,11 @@
 export const AFFILIATE_PATH = "/afiliado";
 export const AFFILIATE_LOGIN_PATH = "/auth?redirect=/afiliado";
+// A confirmation link can arrive in a different tab/device, so email signups
+// must carry the affiliate destination in the URL instead of only in sessionStorage.
+export function signupRedirectUrl(origin: string, isAffiliateFlow: boolean) {
+  return new URL(isAffiliateFlow ? AFFILIATE_LOGIN_PATH : "/", origin).href;
+}
+
 const RETURN_KEY = "agendaaipro:affiliate-google-return";
 const RETURN_TTL_MS = 15 * 60 * 1000;
 
