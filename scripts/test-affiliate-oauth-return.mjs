@@ -5,7 +5,7 @@ import { transformSync } from "esbuild";
 
 const source = readFileSync(new URL("../src/lib/affiliate-oauth-return.ts", import.meta.url), "utf8");
 const { code } = transformSync(source, { loader: "ts", format: "esm" });
-const { AFFILIATE_PATH, AFFILIATE_LOGIN_PATH, rememberAffiliateOAuth, hasAffiliateOAuth, clearAffiliateOAuth } =
+const { AFFILIATE_PATH, AFFILIATE_LOGIN_PATH, rememberAffiliateOAuth, hasAffiliateOAuth, clearAffiliateOAuth, signupRedirectUrl } =
   await import("data:text/javascript," + encodeURIComponent(code));
 
 function sessionStorage() {
@@ -37,4 +37,10 @@ test("a different tab or an expired return does not change normal home navigatio
 test("return targets are fixed internal routes", () => {
   assert.equal(AFFILIATE_PATH, "/afiliado");
   assert.equal(AFFILIATE_LOGIN_PATH, "/auth?redirect=/afiliado");
+});
+
+test("a confirmation link carries the fixed affiliate path even outside the signup tab", () => {
+  assert.equal(signupRedirectUrl("https://agendaaipro.com.br", true), "https://agendaaipro.com.br/auth?redirect=/afiliado");
+  assert.equal(signupRedirectUrl("https://agendaaipro.com.br", false), "https://agendaaipro.com.br/");
+  assert.equal(signupRedirectUrl("http://localhost:5173", true), "http://localhost:5173/auth?redirect=/afiliado");
 });

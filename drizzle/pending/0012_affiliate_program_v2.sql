@@ -107,7 +107,7 @@ BEGIN
     OR f.v2_email_key=public.affiliate_email_key_v2(mail) THEN RETURN false; END IF;
  IF f.v2_user_id IS NOT NULL THEN
   IF mail IS NULL OR o.setup_session_id IS NOT NULL OR EXISTS(SELECT 1 FROM public.business_orders p
-    WHERE p.id<>o.id AND p.paid_at IS NOT NULL AND (p.user_id=o.user_id OR lower(p.email)=lower(o.email))) THEN RETURN false; END IF;
+    WHERE p.id<>o.id AND p.paid_at IS NOT NULL AND (p.user_id=o.user_id OR public.affiliate_email_key_v2(p.email) IN (public.affiliate_email_key_v2(o.email),public.affiliate_email_key_v2(mail)))) THEN RETURN false; END IF;
   SELECT count(DISTINCT p.user_id) INTO settled FROM public.affiliate_commissions c JOIN public.business_orders p ON p.id=c.order_id
    WHERE c.affiliate_id=f.id AND c.kind='setup' AND c.status='paid' AND c.v2_reference IS NOT NULL;
   INSERT INTO public.affiliate_rates_v2 VALUES(o.id,CASE WHEN settled>=10 THEN .10 WHEN settled>=5 THEN .085 ELSE .07 END,

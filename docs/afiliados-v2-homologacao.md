@@ -18,3 +18,9 @@ Teste SQL local: instale `@electric-sql/pglite` no ambiente de teste e use `node
 - Com novas inscrições pausadas, o contrato de quem já aceitou continua disponível; a página pública informa a pausa. Erro na consulta não oferece os termos anteriores como substituto.
 - Uma conta do programa anterior vê os termos anteriores, sem registro inventado de aceite; conta sem adesão ou acesso anônimo não recebe dados de outra pessoa.
 - Na homologação, valide com dois perfis fictícios (anterior e nova adesão) e uma terceira conta sem vínculo. Alterne pausa/abertura, recarregue, troque de conta na mesma aba e simule falha na consulta.
+
+### Validação de autenticação e abertura
+
+- A inscrição em modo afiliado envia o retorno de confirmação fixo `/auth?redirect=/afiliado` da própria origem. Com e-mail sem confirmação, aguarde o aceite da conta; não tente cadastrar como afiliado. O contrato permanece indisponível para um usuário não autenticado ou não confirmado. Configure URLs exatas de retorno e templates no ambiente isolado antes do teste real; ver documentação do Supabase: https://supabase.com/docs/guides/auth/redirect-urls .
+- O acesso existente permanece funcional durante a pausa; erro de consulta/versão incompatível não equivale a inscrições fechadas ou termos autorizados. O programa não encaminha a inscrição para WhatsApp.
+- Rode `node scripts/test-affiliate-oauth-return.mjs`, `node scripts/test-affiliate-enrollment.mjs` e `node tests/sql/affiliate-v2-test.mjs`, usando apenas fixtures sintéticas. Os testes de componentes não substituem o E2E de login Google/e-mail de confirmação, nem os testes reais de webhooks em Stripe Sandbox.

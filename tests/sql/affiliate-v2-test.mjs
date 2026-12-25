@@ -33,9 +33,18 @@ assert.equal(source.match(/AFFILIATE_HASH = "([0-9a-f]+)"/)[1],offer.hash);
 const renderedLines=[...source.matchAll(/^  \["(.*?)", "(.*?)"\]/gm)].map(m=>[m[1],m[2]]);
 assert.deepEqual(renderedLines,JSON.parse(saved.document).sections);
 const join=(accept=true,hash=offer.hash)=>`SELECT affiliate_join_v2('Afiliado Teste','${offer.version}','${hash}',${accept}) AS value`;
+const unauth="00000000-0000-0000-0000-000000000005",unconfirmed="00000000-0000-0000-0000-000000000006";
+await sql(`RESET ROLE; INSERT INTO auth.users VALUES ('${unconfirmed}','unconfirmed@example.test',null); SET ROLE anon;`);
+await assert.rejects(get(join()),/permission denied/);
+await actor("","");await assert.rejects(get(join()),/confirme os termos/);
 await actor(aff,'affiliate.demo@gmail.com');
 await assert.rejects(get(join()),/indisponível/);
 await sql("RESET ROLE; UPDATE affiliate_offer_docs_v2 SET accepting=true");
+await actor(unconfirmed,'unconfirmed@example.test');
+await assert.rejects(get(join()),/Confirme seu e-mail/);
+await sql(`RESET ROLE; UPDATE auth.users SET email_confirmed_at=now() WHERE id='${unconfirmed}';`);
+await actor(unconfirmed,'unconfirmed@example.test');
+assert.equal(await get("SELECT count(*)::int AS value FROM affiliates"),0); // confirmação sozinha não adere
 await actor(aff,'affiliate.demo@gmail.com');
 await assert.rejects(get(join(false)),/confirme/);
 await assert.rejects(get(join(true,"versao-errada")),/desatualizado/);
@@ -46,6 +55,12 @@ const accepted=await get(myContract);
 assert.equal(accepted.kind,"accepted");
 assert.equal(accepted.version,offer.version);
 assert.deepEqual(accepted.document,JSON.parse(saved.document));
+await sql(`RESET ROLE; UPDATE auth.users SET email='renamed@example.test' WHERE id='${aff}';`);
+await actor(aff,'renamed@example.test');
+assert.deepEqual(await get(myContract),accepted);
+assert.equal(await get(join()),afid); // conta autenticada existente reconhecida pelo UUID, não pelo e-mail
+assert.equal(await get("SELECT count(*)::int AS value FROM affiliates"),1);
+await sql(`RESET ROLE; UPDATE auth.users SET email='affiliate.demo@gmail.com' WHERE id='${aff}';`);
 await sql("RESET ROLE");
 await assert.rejects(sql("UPDATE affiliate_offer_docs_v2 SET document='{}'"),/outra versão/);
 await sql(`RESET ROLE; UPDATE affiliate_offer_docs_v2 SET accepting=false;
@@ -68,6 +83,13 @@ const code=await get("SELECT code AS value FROM affiliates");
 await actor(alias,'affiliatedemo+store@googlemail.com');assert.equal(await get("SELECT count(*)::int AS value FROM affiliates"),0);
 await assert.rejects(get(join()),/conta original/);
 assert.equal(await get(`SELECT affiliate_attach('${own}','${code}') AS value`),false);
+const prior="00000000-0000-0000-0000-000000000091",repeat="00000000-0000-0000-0000-000000000092", priorUser="00000000-0000-0000-0000-000000000007", aliasCustomer="00000000-0000-0000-0000-000000000008";
+await sql(`RESET ROLE; INSERT INTO auth.users VALUES ('${priorUser}','old.customer@gmail.com',now()),('${aliasCustomer}','oldcustomer+new@googlemail.com',now());
+ INSERT INTO business_orders(id,user_id,email,paid_at,payment_status) VALUES ('${prior}','${priorUser}','old.customer@gmail.com',now(),'paid'),('${repeat}','${aliasCustomer}','oldcustomer+new@googlemail.com',null,'pending');`);
+await actor(aliasCustomer,'oldcustomer+new@googlemail.com');
+assert.equal(await get(`SELECT affiliate_attach('${repeat}','${code}') AS value`),false); // cliente pago anteriormente com alias
+await actor(aff,'affiliate.demo@gmail.com');
+assert.equal(await get(`SELECT affiliate_attach('${order}','${code}') AS value`),false); // outro dono
 await actor(buy,'buyer@example.org');assert.equal(await get(`SELECT affiliate_attach('${order}','${code}') AS value`),true);
 assert.equal(await get(`SELECT affiliate_attach('${order}','${code}') AS value`),false);
 await assert.rejects(sql(`SELECT affiliate_record_v2('${order}','evt_z','setup',50000,'pi_test')`),/permission denied/);
@@ -88,8 +110,47 @@ await actor(op,'admin@example.org');
 await assert.rejects(sql(review("AGID-AFFILIATE001")),/autoindicação/);
 await sql(review());await sql(`UPDATE affiliate_commissions SET status='paid' WHERE id='${c}'`);
 assert.equal(await get(`SELECT status AS value FROM affiliate_commissions WHERE id='${c}'`),"paid");
+const tierRows=[];
+for(let i=0;i<10;i++){
+  const u="00000000-0000-0000-0000-"+String(100+i).padStart(12,"0");
+  const o="00000000-0000-0000-0000-"+String(200+i).padStart(12,"0");
+  const email="customer"+i+"@example.test", setup="pi_tier_"+i, monthly="in_tier_"+i;
+  await sql(`RESET ROLE; INSERT INTO auth.users VALUES ('${u}','${email}',now());
+   INSERT INTO business_orders(id,user_id,email) VALUES ('${o}','${u}','${email}');`);
+  await actor(u,email);
+  assert.equal(await get(`SELECT affiliate_attach('${o}','${code}') AS value`),true);
+  assert.equal(await get("SELECT count(*)::int AS value FROM affiliate_commissions"),0); // RLS
+  await sql(`RESET ROLE; UPDATE business_orders SET payment_status='paid',paid_at=now(),stripe_payment_intent_id='${setup}',stripe_subscription_id='sub_tier_${i}' WHERE id='${o}';
+  SELECT affiliate_record_v2('${o}','evt_setup_${i}','setup',50000,'${setup}');
+  SELECT affiliate_record_v2('${o}','evt_monthly_${i}','monthly',10000,'${monthly}');`);
+  const rate=(await db.query(`SELECT setup_rate::float8 AS setup,monthly_rate::float8 AS monthly FROM affiliate_rates_v2 WHERE order_id='${o}'`)).rows[0];
+  const settled=1+i, expected=settled>=10?[.10,.05]:settled>=5?[.085,.04]:[.07,.03];
+  assert.deepEqual([rate.setup,rate.monthly],expected);
+  const rows=(await db.query(`SELECT id,kind,commission_cents FROM affiliate_commissions WHERE order_id='${o}'`)).rows;
+  const setupCommission=rows.find(row=>row.kind==="setup");
+  assert.equal(setupCommission.commission_cents,Math.round(50000*expected[0]));
+  assert.equal(rows.find(row=>row.kind==="monthly").commission_cents,Math.round(10000*expected[1]));
+  await sql(`ALTER TABLE affiliate_commissions DISABLE TRIGGER affiliate_guard_commission; UPDATE affiliate_commissions SET v2_release_after=now()-interval '1 day' WHERE order_id='${o}'; ALTER TABLE affiliate_commissions ENABLE TRIGGER affiliate_guard_commission;`);
+  await actor(op,'admin@example.org');
+  const approve=buyer=>`SELECT affiliate_review_v2('${setupCommission.id}',true,'TIER-CASE-${i}','AGID-AFFILIATE001','${buyer}')`;
+  // Uma conta com e-mail totalmente distinto, mas mesmo titular, não recebe comissão.
+  if(i===0){
+    await assert.rejects(sql(approve("AGID-AFFILIATE001")),/autoindicação/);
+    await assert.rejects(sql(approve("AGID-BUYER0000000")),/já atribuído/);
+  }
+  await sql(approve("AGID-BUYEREXTRA"+String(i).padStart(4,"0")));
+  await sql(`UPDATE affiliate_commissions SET status='paid' WHERE id='${setupCommission.id}'`);
+  assert.equal(await get(`SELECT status AS value FROM affiliate_commissions WHERE id='${setupCommission.id}'`),"paid");
+  tierRows.push({settled,...rate});
+}
+assert.deepEqual(tierRows.filter((r,i,a)=>i===0||r.setup!==a[i-1].setup),[{settled:1,setup:.07,monthly:.03},{settled:5,setup:.085,monthly:.04},{settled:10,setup:.10,monthly:.05}]);
+await sql(`RESET ROLE; UPDATE business_orders SET payment_status='refunded' WHERE id='${order}';`);
+const monthlyCommission=await get(`SELECT id AS value FROM affiliate_commissions WHERE order_id='${order}' AND kind='monthly'`);
+await actor(op,'admin@example.org');
+await assert.rejects(sql(`SELECT affiliate_review_v2('${monthlyCommission}',true,'REFUND-CASE','AGID-AFFILIATE001','AGID-BUYER0000000')`),/Prazo ou confirmação/);
+await assert.rejects(sql(`UPDATE affiliate_commissions SET status='paid' WHERE id='${monthlyCommission}'`),/não liberada/);
 await sql("RESET ROLE");
 await assert.rejects(sql(await file("drizzle/pending/0012_affiliate_program_v2.rollback.sql")),/Não remova a auditoria/);
 assert.equal(offer.version,"agendaai-afiliados-v2");
 await db.close();
-console.log("PASS: adesão, hash, idempotência, RLS, alias, indicação, 7%/3%, duplicidade, carência, titularidade e revisão.");
+console.log("PASS: sessão/confirmação, consentimento, aceite imutável, RLS, alias de afiliado e cliente antigo, atribuição, 7%/3%, 8,5%/4%, 10%/5%, idempotência, carência, revisão, identidade repetida e estorno integral.");

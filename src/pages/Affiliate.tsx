@@ -21,8 +21,9 @@ export default function Affiliate() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
-  const [offer, setOffer] = useState(false);
+  const [offer, setOffer] = useState<"unavailable" | "closed" | "open">("unavailable");
   const [signed, setSigned] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [name, setName] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -31,7 +32,7 @@ export default function Affiliate() {
   const acceptLocked = useRef(false);
 
   async function join() {
-    if (acceptLocked.current || !offer || !accepted || name.trim().length < 2 || !activeUid.current) return;
+    if (acceptLocked.current || offer !== "open" || !emailVerified || !accepted || name.trim().length < 2 || !activeUid.current) return;
     const identity = activeUid.current;
     acceptLocked.current = true; setJoining(true);
     try {
@@ -51,7 +52,7 @@ export default function Affiliate() {
     let canceled = false;
     let request = 0;
     const clear = () => { setAff(null); setComs([]); };
-    const resetAccount = () => { activeUid.current = null; setAccepted(false); setName(""); setSigned(false); clear(); };
+    const resetAccount = () => { activeUid.current = null; setAccepted(false); setName(""); setSigned(false); setEmailVerified(false); setOffer("unavailable"); clear(); };
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       // Never retain another session's financial data after sign-out or account change.
       if (event === "TOKEN_REFRESHED" || (event === "SIGNED_IN" && activeUid.current === session?.user.id)) return;
@@ -64,13 +65,16 @@ export default function Affiliate() {
       setFailed(false);
       try {
       const [authResult, program] = await Promise.all([supabase.auth.getUser(), supabase.rpc("affiliate_offer_v2")]);
+      if (authResult.error && authResult.error.name !== "AuthSessionMissingError") throw authResult.error;
       const user = authResult.data.user;
       if (canceled || seq!==request) return;
       const config = program.data as { version?: string; hash?: string; enabled?: boolean } | null;
       const usingV2 = !program.error && config?.version === AFFILIATE_VERSION;
-      setOffer(usingV2 && config?.enabled === true && config.hash === AFFILIATE_HASH);
+      const validOffer = usingV2 && config?.hash === AFFILIATE_HASH && typeof config.enabled === "boolean";
+      setOffer(validOffer ? (config.enabled ? "open" : "closed") : "unavailable");
       activeUid.current = user?.id ?? null;
       setSigned(Boolean(user?.email));
+      setEmailVerified(Boolean(user?.email_confirmed_at));
       if (!user?.email) { clear(); return; }
       // Exact email equality is case-insensitive; RLS remains the authority.
       const escapedEmail = user.email.replace(/[\\%_]/g, "\\$&");
@@ -114,9 +118,10 @@ export default function Affiliate() {
         <Link to={aff ? "/termos-afiliados?meu=1" : "/termos-afiliados"} className="ml-4 text-sm text-primary">{aff ? "Meu contrato" : "Termos do programa"}</Link>
         <h1 className="text-2xl font-bold">Área do afiliado</h1>
         {loading ? <p className="text-muted-foreground">Carregando…</p> : failed ? <p role="alert">Não foi possível consultar seus dados. Tente novamente mais tarde.</p> : !aff ? (
-          offer ? <Card><CardContent className="pt-6 space-y-5">
+          offer === "open" ? <Card><CardContent className="pt-6 space-y-5">
             <AffiliateProgramContract />
-            {!signed ? <Button asChild><Link to="/auth?redirect=/afiliado">Entrar para aceitar e gerar meu link</Link></Button> :
+            {!signed ? <Button asChild><Link to="/auth?redirect=/afiliado">Entrar para aceitar e gerar meu link</Link></Button> : !emailVerified ?
+              <p role="status">Confirme seu e-mail antes de aceitar o contrato. Volte à área de afiliado depois da confirmação e entre novamente se necessário.</p> :
               <form className="space-y-4" onSubmit={e => { e.preventDefault(); void join(); }}>
                 <label className="block space-y-1"><span>Nome completo ou razão social</span>
                   <Input value={name} maxLength={120} autoComplete="name" onChange={e => setName(e.target.value)} required /></label>
@@ -125,7 +130,7 @@ export default function Affiliate() {
                 <Button type="submit" disabled={!accepted || name.trim().length < 2 || joining}>{joining ? "Registrando aceite…" : "Aceitar contrato e liberar meu link"}</Button>
               </form>}
           </CardContent></Card> : <Card><CardContent className="pt-6 space-y-3">
-            <p role="status">Inscrições pausadas. Quem já é afiliado pode entrar normalmente e consultar o link, as comissões e o contrato.</p>
+            {offer === "closed" ? <p role="status">Inscrições pausadas. Quem já é afiliado pode entrar normalmente e consultar o link, as comissões e o contrato.</p> : <><p role="status">Não foi possível confirmar a disponibilidade das novas inscrições agora. Tente novamente; não é possível aceitar o contrato até a oferta ser confirmada.</p><Button variant="outline" onClick={() => { setLoading(true); setReload(v => v + 1); }}>Tentar novamente</Button></> }
             {!signed && <Button asChild><Link to="/auth?redirect=/afiliado">Entrar na área do afiliado</Link></Button>}
           </CardContent></Card>
         ) : (<>

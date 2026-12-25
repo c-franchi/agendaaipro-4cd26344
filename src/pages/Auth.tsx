@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
-import { AFFILIATE_PATH, AFFILIATE_LOGIN_PATH, clearAffiliateOAuth, rememberAffiliateOAuth } from "@/lib/affiliate-oauth-return";
+import { AFFILIATE_PATH, AFFILIATE_LOGIN_PATH, clearAffiliateOAuth, rememberAffiliateOAuth, signupRedirectUrl } from "@/lib/affiliate-oauth-return";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +18,7 @@ const Auth = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectTo = searchParams.get("redirect");
-  
+
   // Check for pending checkout data
   const pendingCheckout = localStorage.getItem("pending_checkout");
   const isAffiliateFlow = redirectTo === AFFILIATE_PATH;
@@ -120,12 +120,12 @@ const Auth = () => {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: `${window.location.origin}/auth?mode=reset`,
       });
-      
+
       if (error) {
         toast.error(error.message);
         return;
       }
-      
+
       toast.success("Email de recuperação enviado! Verifique sua caixa de entrada.");
       setMode("login");
     } catch (error) {
@@ -176,7 +176,7 @@ const Auth = () => {
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (mode === "forgot-password") {
       await handleForgotPassword();
       return;
@@ -205,7 +205,7 @@ const Auth = () => {
           email,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/`,
+            emailRedirectTo: signupRedirectUrl(window.location.origin, isAffiliateFlow),
             data: {
               full_name: name,
               name: name,
@@ -222,6 +222,14 @@ const Auth = () => {
           return;
         }
 
+        // Preserve the confirmation return for email signups in the affiliate flow.
+        // No session here means the email/password account still needs confirmation.
+        if (isAffiliateFlow && !data.session) {
+          toast.success("Confira seu e-mail e confirme a conta para voltar à Área do afiliado.");
+          setMode("login");
+          return;
+        }
+
         // Send welcome email
         try {
           await supabase.functions.invoke("send-welcome-email", {
@@ -232,7 +240,7 @@ const Auth = () => {
         }
 
         toast.success("Conta criada com sucesso!");
-        
+
         // Auto login after signup
         const { error: loginError } = await supabase.auth.signInWithPassword({
           email,
@@ -252,6 +260,7 @@ const Auth = () => {
 
   const getTitle = () => {
     if (mode === "forgot-password") return "Recuperar Senha";
+    if (isAffiliateFlow) return mode === "login" ? "Entre para participar do programa" : "Crie sua conta de afiliado";
     if (isCheckoutFlow) {
       return mode === "login" ? "Faça login para continuar" : "Crie sua conta para continuar";
     }
@@ -262,9 +271,10 @@ const Auth = () => {
     if (mode === "forgot-password") {
       return "Digite seu email para receber o link de recuperação";
     }
+    if (isAffiliateFlow) return "Depois de confirmar sua conta, confira o contrato e aceite para liberar seu link.";
     if (isCheckoutFlow) {
-      return mode === "login" 
-        ? "Entre com sua conta para finalizar a contratação" 
+      return mode === "login"
+        ? "Entre com sua conta para finalizar a contratação"
         : "Crie uma conta para gerenciar sua assinatura";
     }
     return mode === "login" ? "Entre para acessar seu painel" : "Crie sua conta para começar";
@@ -294,7 +304,7 @@ const Auth = () => {
           {isCheckoutFlow && pendingCheckout && mode !== "forgot-password" && (
             <div className="bg-primary/10 rounded-lg p-3 mb-6 text-center">
               <p className="text-sm text-primary">
-                {mode === "login" 
+                {mode === "login"
                   ? "Após o login, você será redirecionado para finalizar sua compra."
                   : "Após criar sua conta, você finalizará sua contratação."
                 }
@@ -399,12 +409,12 @@ const Auth = () => {
             )}
 
             <Button type="submit" variant="hero" className="w-full" disabled={loading}>
-              {loading 
-                ? "Processando..." 
-                : mode === "forgot-password" 
+              {loading
+                ? "Processando..."
+                : mode === "forgot-password"
                   ? "Enviar Link de Recuperação"
-                  : mode === "login" 
-                    ? "Entrar" 
+                  : mode === "login"
+                    ? "Entrar"
                     : "Criar Conta"
               }
             </Button>
